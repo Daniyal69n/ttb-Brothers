@@ -7,6 +7,8 @@ import { useContent } from "@/context/ContentContext";
 import type { SiteContent } from "@/context/ContentContext";
 import type { HeroCarouselPage } from "@/content/hero";
 import { PageHeroEditor } from "@/components/admin/PageHeroEditor";
+import { DynamicIcon } from "@/components/ui/IconHelper";
+import { VALUE_CLIPARTS, ValueClipart } from "@/components/ui/ValueClipart";
 import {
   ProjectItem,
   ClientItem,
@@ -238,6 +240,11 @@ export default function AdminPage() {
 
   const [editingValue, setEditingValue] = useState<ValueItem | null>(null);
   const [isAddingValue, setIsAddingValue] = useState(false);
+  const [valueVisualType, setValueVisualType] = useState<"photo" | "clipart">("photo");
+  const [valueImagePreview, setValueImagePreview] = useState<string>("");
+  const [valueClipartId, setValueClipartId] = useState<string>("integrity-scales");
+  const [valueIconName, setValueIconName] = useState<string>("ShieldCheck");
+  const [valueUploading, setValueUploading] = useState(false);
 
   const [editingJob, setEditingJob] = useState<JobOpening | null>(null);
   const [isAddingJob, setIsAddingJob] = useState(false);
@@ -304,7 +311,12 @@ export default function AdminPage() {
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        const outputType = file.type === "image/png" ? "image/png" : "image/jpeg";
+        const outputType =
+          file.type === "image/png"
+            ? "image/png"
+            : file.type === "image/webp"
+              ? "image/webp"
+              : "image/jpeg";
         const optimized = canvas.toDataURL(
           outputType,
           outputType === "image/jpeg" ? 0.85 : undefined
@@ -323,8 +335,14 @@ export default function AdminPage() {
   ) => {
     try {
       const image = await fetch(dataUrl).then((response) => response.blob());
+      const ext =
+        image.type === "image/png"
+          ? "png"
+          : image.type === "image/webp"
+            ? "webp"
+            : "jpg";
       const formData = new FormData();
-      formData.set("file", image, "upload.jpg");
+      formData.set("file", image, `upload.${ext}`);
       const response = await fetch("/api/media/", {
         method: "POST",
         body: formData,
@@ -374,6 +392,26 @@ export default function AdminPage() {
     setIsAddingNews(false);
     setEditingNews(item);
     setNewsImagePreview(item.imagePath);
+  };
+
+  const openAddValue = () => {
+    setEditingValue(null);
+    setValueVisualType("photo");
+    setValueImagePreview("");
+    setValueClipartId("integrity-scales");
+    setValueIconName("ShieldCheck");
+    setValueUploading(false);
+    setIsAddingValue(true);
+  };
+
+  const openEditValue = (val: ValueItem) => {
+    setIsAddingValue(false);
+    setEditingValue(val);
+    setValueVisualType(val.visualType === "clipart" ? "clipart" : "photo");
+    setValueImagePreview(val.imagePath || "");
+    setValueClipartId(val.clipartId || "integrity-scales");
+    setValueIconName(val.iconName || "ShieldCheck");
+    setValueUploading(false);
   };
 
   const showToast = (msg: string) => {
@@ -2134,7 +2172,7 @@ export default function AdminPage() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setIsAddingValue(true)}
+                    onClick={openAddValue}
                     className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-purple hover:bg-brand-purple/90 text-white rounded-xl text-xs font-semibold shadow-md transition-all cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
@@ -2154,45 +2192,91 @@ export default function AdminPage() {
               {renderPageHeroEditor("values")}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {content.values.map((val) => (
-                  <div
-                    key={val.id}
-                    className="p-5 rounded-2xl bg-neutral-900/60 border border-neutral-800 hover:border-neutral-700 flex flex-col justify-between gap-4 transition-all"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <h4 className="text-base font-bold text-white tracking-tight">{val.title}</h4>
-                        <span className="text-xs text-brand-purple font-mono">{val.iconName}</span>
-                      </div>
-                      <p className="text-xs text-neutral-300 font-medium">{val.shortDescription}</p>
-                      <p className="text-xs text-neutral-400 line-clamp-3">{val.fullDescription}</p>
-                    </div>
+                {content.values.map((val) => {
+                  const isClipart = val.visualType === "clipart";
+                  const isCustomClipart = isClipart && val.clipartId === "custom" && Boolean(val.imagePath);
 
-                    <div className="pt-3 border-t border-neutral-800 flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setEditingValue(val)}
-                        className="p-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white transition-colors cursor-pointer"
-                        title="Edit Value"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (confirm(`Delete value "${val.title}"?`)) {
-                            deleteValue(val.id);
-                            showToast(`Deleted value: ${val.title}`);
-                          }
-                        }}
-                        className="p-1.5 rounded-lg bg-red-950/30 hover:bg-red-900/50 text-red-400 hover:text-red-200 transition-colors cursor-pointer"
-                        title="Delete Value"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                  return (
+                    <div
+                      key={val.id}
+                      className="rounded-2xl bg-neutral-900/60 border border-neutral-800 hover:border-neutral-700 flex flex-col justify-between overflow-hidden transition-all"
+                    >
+                      <div>
+                        {/* Visual Thumbnail */}
+                        <div className="relative h-32 w-full bg-neutral-950 border-b border-neutral-800 flex items-center justify-center overflow-hidden">
+                          {isClipart ? (
+                            isCustomClipart ? (
+                              <Image
+                                src={val.imagePath!}
+                                alt={val.title}
+                                fill
+                                unoptimized
+                                className="object-contain p-3"
+                                sizes="(max-width: 768px) 100vw, 400px"
+                              />
+                            ) : (
+                              <ValueClipart
+                                clipartId={val.clipartId && val.clipartId !== "custom" ? val.clipartId : "integrity-scales"}
+                                className="w-20 h-20"
+                              />
+                            )
+                          ) : val.imagePath ? (
+                            <Image
+                              src={val.imagePath}
+                              alt={val.title}
+                              fill
+                              unoptimized
+                              className="object-cover"
+                              sizes="(max-width: 768px) 100vw, 400px"
+                            />
+                          ) : (
+                            <div className="flex flex-col items-center justify-center text-neutral-500 text-[11px]">
+                              <Camera className="w-5 h-5 mb-1" />
+                              <span>No Picture Set</span>
+                            </div>
+                          )}
+                          <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-black/75 text-white border border-white/10">
+                            {isClipart ? "Clipart" : "Photo"}
+                          </span>
+                        </div>
+
+                        <div className="p-5 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <h4 className="text-base font-bold text-white tracking-tight">{val.title}</h4>
+                            <span className="text-xs text-brand-purple font-mono shrink-0">{val.iconName}</span>
+                          </div>
+                          <p className="text-xs text-neutral-300 font-medium">{val.shortDescription}</p>
+                          <p className="text-xs text-neutral-400 line-clamp-2">{val.fullDescription}</p>
+                        </div>
+                      </div>
+
+                      <div className="px-5 pb-4 pt-3 border-t border-neutral-800 flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEditValue(val)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-xs font-medium text-neutral-200 hover:text-white transition-colors cursor-pointer"
+                          title="Edit Picture, Clipart & Details"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Edit Picture &amp; Details</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (confirm(`Delete value "${val.title}"?`)) {
+                              deleteValue(val.id);
+                              showToast(`Deleted value: ${val.title}`);
+                            }
+                          }}
+                          className="p-1.5 rounded-lg bg-red-950/30 hover:bg-red-900/50 text-red-400 hover:text-red-200 transition-colors cursor-pointer"
+                          title="Delete Value"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <section className="space-y-5 rounded-2xl border border-neutral-800 bg-neutral-900/40 p-6">
@@ -4020,11 +4104,11 @@ export default function AdminPage() {
       {/* ========================================================= */}
       {(isAddingValue || editingValue) && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-lg bg-neutral-900 border border-neutral-700 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
+          <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto bg-neutral-900 border border-neutral-700 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
             <div className="flex items-center justify-between border-b border-neutral-800 pb-4">
               <h3 className="text-lg font-bold text-white flex items-center gap-2">
                 <Award className="w-5 h-5 text-brand-purple" />
-                <span>{editingValue ? "Edit Value" : "Add Value"}</span>
+                <span>{editingValue ? "Edit Value & Picture" : "Add Value"}</span>
               </h3>
               <button
                 type="button"
@@ -4039,19 +4123,32 @@ export default function AdminPage() {
             </div>
 
             <form
+              key={editingValue?.id ?? "new-value"}
               onSubmit={(e) => {
                 e.preventDefault();
+                if (valueUploading) {
+                  showToast("Please wait for the image upload to finish.");
+                  return;
+                }
                 const form = e.currentTarget;
                 const title = (form.elements.namedItem("title") as HTMLInputElement).value;
                 const shortDescription = (form.elements.namedItem("shortDescription") as HTMLInputElement).value;
                 const fullDescription = (form.elements.namedItem("fullDescription") as HTMLTextAreaElement).value;
+                const imageHint = (form.elements.namedItem("imageHint") as HTMLInputElement).value.trim();
+
+                const payload: Partial<ValueItem> = {
+                  title,
+                  shortDescription,
+                  fullDescription,
+                  iconName: valueIconName || "ShieldCheck",
+                  visualType: valueVisualType,
+                  clipartId: valueVisualType === "clipart" ? valueClipartId : editingValue?.clipartId,
+                  imagePath: valueImagePreview.trim(),
+                  imageHint,
+                };
 
                 if (editingValue) {
-                  updateValue(editingValue.id, {
-                    title,
-                    shortDescription,
-                    fullDescription,
-                  });
+                  updateValue(editingValue.id, payload);
                   showToast(`Updated value: ${title}`);
                 } else {
                   addValue({
@@ -4059,7 +4156,11 @@ export default function AdminPage() {
                     title,
                     shortDescription,
                     fullDescription,
-                    iconName: "ShieldCheck",
+                    iconName: valueIconName || "ShieldCheck",
+                    visualType: valueVisualType,
+                    clipartId: valueVisualType === "clipart" ? valueClipartId : undefined,
+                    imagePath: valueImagePreview.trim(),
+                    imageHint,
                   });
                   showToast(`Added value: ${title}`);
                 }
@@ -4067,8 +4168,316 @@ export default function AdminPage() {
                 setIsAddingValue(false);
                 setEditingValue(null);
               }}
-              className="space-y-4"
+              className="space-y-5"
             >
+              {/* Card Picture or Clipart Section */}
+              <div className="p-4 rounded-xl bg-neutral-950 border border-neutral-800 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <label className="block text-xs text-neutral-200 font-semibold">
+                      Card Visual Header (Photo or Clipart)
+                    </label>
+                    <p className="text-[11px] text-neutral-400">
+                      Choose a photo or replace the picture side with a clipart illustration.
+                    </p>
+                  </div>
+
+                  {/* Mode Switcher */}
+                  <div className="inline-flex rounded-xl bg-neutral-900 p-1 border border-neutral-800 self-start">
+                    <button
+                      type="button"
+                      onClick={() => setValueVisualType("photo")}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        valueVisualType === "photo"
+                          ? "bg-brand-purple text-white shadow-sm"
+                          : "text-neutral-400 hover:text-white"
+                      }`}
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>Photo</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setValueVisualType("clipart")}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        valueVisualType === "clipart"
+                          ? "bg-brand-purple text-white shadow-sm"
+                          : "text-neutral-400 hover:text-white"
+                      }`}
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Clipart</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Live Preview */}
+                <div className="relative h-36 w-full rounded-xl bg-neutral-900 border border-neutral-800 overflow-hidden flex items-center justify-center">
+                  {valueVisualType === "clipart" ? (
+                    valueClipartId === "custom" && valueImagePreview ? (
+                      <Image
+                        src={valueImagePreview}
+                        alt="Custom clipart preview"
+                        fill
+                        unoptimized
+                        className="object-contain p-3"
+                        sizes="(max-width: 768px) 100vw, 600px"
+                      />
+                    ) : (
+                      <ValueClipart
+                        clipartId={valueClipartId !== "custom" ? valueClipartId : "integrity-scales"}
+                        className="w-24 h-24"
+                      />
+                    )
+                  ) : valueImagePreview ? (
+                    <Image
+                      src={valueImagePreview}
+                      alt="Value photo preview"
+                      fill
+                      unoptimized
+                      className="object-cover"
+                      sizes="(max-width: 768px) 100vw, 600px"
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center justify-center text-neutral-500 text-xs">
+                      <Camera className="w-6 h-6 mb-1" />
+                      <span>No Photo Selected (shows fallback header)</span>
+                    </div>
+                  )}
+                  <span className="absolute bottom-2 left-2.5 px-2 py-0.5 rounded bg-brand-purple/90 text-[10px] font-semibold text-white">
+                    {valueVisualType === "clipart" ? "Clipart Preview" : "Photo Preview"}
+                  </span>
+                </div>
+
+                {valueVisualType === "photo" ? (
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-2 bg-brand-purple hover:bg-brand-purple/90 active:scale-[0.98] text-white rounded-lg text-xs font-semibold cursor-pointer shadow-sm transition-all">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{valueUploading ? "Uploading..." : "Upload Photo"}</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className="hidden"
+                          disabled={valueUploading}
+                          onChange={(ev) => {
+                            const file = ev.target.files?.[0];
+                            if (file) {
+                              setValueUploading(true);
+                              handleImageFile(
+                                file,
+                                (dataUrl) => {
+                                  void uploadImage(
+                                    dataUrl,
+                                    (url) => {
+                                      setValueImagePreview(url);
+                                      setValueUploading(false);
+                                    },
+                                    () => setValueUploading(false)
+                                  );
+                                },
+                                () => setValueUploading(false)
+                              );
+                            }
+                            ev.target.value = "";
+                          }}
+                        />
+                      </label>
+
+                      <select
+                        className="flex-1 min-w-[180px] bg-neutral-900 border border-neutral-700 rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none focus:border-brand-purple"
+                        value={
+                          [
+                            "/images/values/staff-recognition.jpg",
+                            "/images/values/16.jpeg",
+                            "/images/values/18.jpeg",
+                            "/images/values/22.jpeg",
+                            "/images/values/33 (5).jpeg",
+                            "/images/values/33 (10).jpeg",
+                            "/images/values/33 (20).jpeg",
+                            "/images/projects/total-quartz-retail-interior.jpg",
+                            "/images/projects/total-wash-project.jpg",
+                          ].includes(valueImagePreview)
+                            ? valueImagePreview
+                            : ""
+                        }
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            setValueImagePreview(e.target.value);
+                          }
+                        }}
+                      >
+                        <option value="">Choose a preset TTB photo...</option>
+                        <option value="/images/values/staff-recognition.jpg">Preset: Staff Recognition</option>
+                        <option value="/images/values/16.jpeg">Preset: HSSE &amp; Safety Briefing (16)</option>
+                        <option value="/images/values/18.jpeg">Preset: Systems &amp; Site Audit (18)</option>
+                        <option value="/images/values/22.jpeg">Preset: Rapid Service Team (22)</option>
+                        <option value="/images/values/33 (5).jpeg">Preset: Teamwork Gathering (33-5)</option>
+                        <option value="/images/values/33 (10).jpeg">Preset: Certificate &amp; Training (33-10)</option>
+                        <option value="/images/values/33 (20).jpeg">Preset: Community Commitment (33-20)</option>
+                        <option value="/images/projects/total-quartz-retail-interior.jpg">Preset: Retail Interior</option>
+                        <option value="/images/projects/total-wash-project.jpg">Preset: Automated Car Wash</option>
+                      </select>
+
+                      {valueImagePreview && (
+                        <button
+                          type="button"
+                          onClick={() => setValueImagePreview("")}
+                          className="px-2.5 py-2 rounded-lg bg-red-950/40 hover:bg-red-900/50 text-red-300 text-xs transition-colors cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+
+                    <input
+                      type="text"
+                      value={valueImagePreview}
+                      onChange={(e) => setValueImagePreview(e.target.value)}
+                      placeholder="Or enter image URL / path (e.g. /images/values/16.jpeg)"
+                      className="w-full bg-neutral-900 border border-neutral-800 rounded-lg px-3 py-1.5 text-[11px] text-neutral-300 focus:outline-none focus:border-brand-purple font-mono"
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                      {VALUE_CLIPARTS.map((clip) => {
+                        const selected = valueClipartId === clip.id;
+                        return (
+                          <button
+                            key={clip.id}
+                            type="button"
+                            onClick={() => setValueClipartId(clip.id)}
+                            className={`flex flex-col items-center gap-1.5 p-2 rounded-xl border text-center transition-all cursor-pointer ${
+                              selected
+                                ? "bg-brand-purple/20 border-brand-purple text-white shadow-sm"
+                                : "bg-neutral-900/80 border-neutral-800 text-neutral-400 hover:border-neutral-600 hover:text-neutral-200"
+                            }`}
+                          >
+                            <ValueClipart clipartId={clip.id} className="w-11 h-11" />
+                            <span className="text-[10px] font-medium leading-tight line-clamp-1">
+                              {clip.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="pt-2 border-t border-neutral-800 flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 rounded-lg text-xs font-medium cursor-pointer transition-colors">
+                        <Upload className="w-3.5 h-3.5 text-brand-purple" />
+                        <span>{valueUploading ? "Uploading..." : "Upload Custom Clipart (PNG/WebP/JPG)"}</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className="hidden"
+                          disabled={valueUploading}
+                          onChange={(ev) => {
+                            const file = ev.target.files?.[0];
+                            if (file) {
+                              setValueUploading(true);
+                              handleImageFile(
+                                file,
+                                (dataUrl) => {
+                                  void uploadImage(
+                                    dataUrl,
+                                    (url) => {
+                                      setValueImagePreview(url);
+                                      setValueClipartId("custom");
+                                      setValueUploading(false);
+                                    },
+                                    () => setValueUploading(false)
+                                  );
+                                },
+                                () => setValueUploading(false)
+                              );
+                            }
+                            ev.target.value = "";
+                          }}
+                        />
+                      </label>
+                      {valueClipartId === "custom" && valueImagePreview && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setValueClipartId("integrity-scales");
+                          }}
+                          className="text-[11px] text-neutral-400 hover:text-white underline cursor-pointer"
+                        >
+                          Use built-in clipart instead
+                        </button>
+                      )}
+                    </div>
+
+                    {valueClipartId === "custom" && (
+                      <input
+                        type="text"
+                        value={valueImagePreview}
+                        onChange={(e) => setValueImagePreview(e.target.value)}
+                        placeholder="Or paste custom clipart image URL..."
+                        className="w-full bg-neutral-900 border border-neutral-800 rounded-lg px-3 py-1.5 text-[11px] text-neutral-300 focus:outline-none focus:border-brand-purple font-mono"
+                      />
+                    )}
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-[11px] text-neutral-400 font-medium mb-1">
+                    Picture Caption / Label (optional)
+                  </label>
+                  <input
+                    type="text"
+                    name="imageHint"
+                    defaultValue={editingValue?.imageHint || ""}
+                    placeholder="e.g. Staff recognition ceremonies and transparent client coordination"
+                    className="w-full bg-neutral-900 border border-neutral-800 rounded-lg px-3 py-1.5 text-xs text-neutral-200 focus:outline-none focus:border-brand-purple"
+                  />
+                </div>
+              </div>
+
+              {/* Small Card Badge Icon Selector */}
+              <div>
+                <label className="block text-xs text-neutral-300 font-medium mb-2">
+                  Card Icon
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    "ShieldCheck",
+                    "HardHat",
+                    "Award",
+                    "Users",
+                    "FileCheck2",
+                    "Cpu",
+                    "Clock",
+                    "GraduationCap",
+                    "Target",
+                    "Building2",
+                    "Wrench",
+                    "Fuel",
+                    "HeartPulse",
+                    "Lightbulb",
+                    "Sparkles",
+                    "Compass",
+                    "CheckCircle2",
+                    "Zap",
+                  ].map((icon) => (
+                    <button
+                      key={icon}
+                      type="button"
+                      onClick={() => setValueIconName(icon)}
+                      title={icon}
+                      className={`p-2 rounded-lg border transition-all cursor-pointer ${
+                        valueIconName === icon
+                          ? "bg-brand-purple/20 border-brand-purple text-brand-purple"
+                          : "bg-neutral-950 border-neutral-800 text-neutral-400 hover:border-neutral-600 hover:text-white"
+                      }`}
+                    >
+                      <DynamicIcon name={icon} className="w-4 h-4" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs text-neutral-300 font-medium mb-1">
                   Value Title *
@@ -4122,9 +4531,10 @@ export default function AdminPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-brand-purple hover:bg-brand-purple/90 text-white text-xs font-semibold shadow-md"
+                  disabled={valueUploading}
+                  className="px-5 py-2.5 rounded-xl bg-brand-purple hover:bg-brand-purple/90 disabled:opacity-60 text-white text-xs font-semibold shadow-md"
                 >
-                  Save Value
+                  {valueUploading ? "Uploading..." : "Save Value"}
                 </button>
               </div>
             </form>

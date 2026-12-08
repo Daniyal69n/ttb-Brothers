@@ -54,6 +54,8 @@ export interface ValueItem {
   shortDescription: string;
   fullDescription: string;
   iconName: string;
+  visualType?: "photo" | "clipart";
+  clipartId?: string;
   imageHint?: string;
   imagePath?: string;
 }
