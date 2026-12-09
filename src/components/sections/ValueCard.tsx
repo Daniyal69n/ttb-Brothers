@@ -111,13 +111,6 @@ export function ValueCard({ value }: ValueCardProps) {
           </p>
         </div>
       </div>
-
-      <div className="px-6 pb-6 pt-2">
-        <div className="pt-3 border-t border-black-20/60 dark:border-black-70/60 flex items-center justify-between text-[11px] text-black-50">
-          <span>TTB Standard</span>
-          <span className="font-mono text-black-40">Profile Principle</span>
-        </div>
-      </div>
     </div>
   );
 }
